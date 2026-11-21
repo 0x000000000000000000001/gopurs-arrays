@@ -1,6 +1,6 @@
 import (
 	r "gopurs/output/gopurs_runtime"
-	"sort"
+	"slices"
 )
 
 func RangeImpl(start int64, end int64) []int64 {
@@ -155,28 +155,30 @@ func UnsafeIndexImpl(xs []r.Value, n int64) r.Value {
 	return xs[int(n)]
 }
 
-// arraySortSlice lets sort.Stable move elements through direct swaps instead
-// of sort.SliceStable's reflect-based Swapper.
-type arraySortSlice struct {
-	xs   []r.Value
-	less func(a, b r.Value) bool
-}
-
-func (s arraySortSlice) Len() int           { return len(s.xs) }
-func (s arraySortSlice) Less(i, j int) bool { return s.less(s.xs[i], s.xs[j]) }
-func (s arraySortSlice) Swap(i, j int)      { s.xs[i], s.xs[j] = s.xs[j], s.xs[i] }
-
 func SortByImpl(compare func(r.Value, r.Value) r.Value, fromOrdering func(r.Value) int64, xs []r.Value) []r.Value {
 	if len(xs) < 2 {
 		return xs
 	}
 	out := make([]r.Value, len(xs))
 	copy(out, xs)
-	sort.Stable(arraySortSlice{
-		xs: out,
-		less: func(a, b r.Value) bool {
-			return fromOrdering(compare(a, b)) < 0
-		},
+	// Recognize a single monotone run before the general stable sort. A
+	// decreasing run must be strict: reversing equal keys would lose stability.
+	descending := fromOrdering(compare(out[1], out[0])) < 0
+	i := 2
+	for ; i < len(out); i++ {
+		order := fromOrdering(compare(out[i], out[i-1]))
+		if (descending && order >= 0) || (!descending && order < 0) {
+			break
+		}
+	}
+	if i == len(out) {
+		if descending {
+			slices.Reverse(out)
+		}
+		return out
+	}
+	slices.SortStableFunc(out, func(a, b r.Value) int {
+		return int(fromOrdering(compare(a, b)))
 	})
 	return out
 }
