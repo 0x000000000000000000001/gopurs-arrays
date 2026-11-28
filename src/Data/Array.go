@@ -21,15 +21,37 @@ func RangeImpl(start int64, end int64) []int64 {
 	return result
 }
 
-func ReplicateImpl(count int64, value interface{}) []interface{} {
+func ReplicateImpl(count int64, value r.Value) r.Value {
 	if count < 1 {
-		return make([]interface{}, 0)
+		return r.Array(make([]r.Value, 0))
 	}
-	result := make([]interface{}, count)
-	for i := 0; i < int(count); i++ {
+	if value.Type == r.TypeString {
+		s := r.StrValue(value)
+		result := make([]string, count)
+		for i := range result {
+			result[i] = s
+		}
+		return r.StringArray(result)
+	}
+	if value.Type == r.TypeInt {
+		if n := int32(value.IntVal); int64(n) == value.IntVal {
+			result := make([]int32, count)
+			for i := range result {
+				result[i] = n
+			}
+			return r.Int32Array(result)
+		}
+		result := make([]int64, count)
+		for i := range result {
+			result[i] = value.IntVal
+		}
+		return r.IntArray(result)
+	}
+	result := make([]r.Value, count)
+	for i := range result {
 		result[i] = value
 	}
-	return result
+	return r.Array(result)
 }
 
 func Length(xs []interface{}) int64 {
