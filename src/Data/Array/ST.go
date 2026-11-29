@@ -1,130 +1,84 @@
 package Data_Array_ST
 
-import "sort"
+import r "gopurs/output/gopurs_runtime"
 
-func NewImpl(s interface{}) *[]interface{} {
-	arr := make([]interface{}, 0)
-	return &arr
+func NewImpl(_ r.Value) r.Value {
+	return r.STArrayNew()
 }
 
-func PeekImpl(just func(interface{}) interface{}, nothing interface{}, i int64, arr *[]interface{}) interface{} {
-	if i >= 0 && i < int64(len(*arr)) {
-		return just((*arr)[i])
+func PeekImpl(just func(r.Value) r.Value, nothing r.Value, i int64, arr r.Value) r.Value {
+	if v, ok := r.STArrayPeek(arr, i); ok {
+		return just(v)
 	}
 	return nothing
 }
 
-func PokeImpl(i int64, a interface{}, arr *[]interface{}) interface{} {
-	if i >= 0 && i < int64(len(*arr)) {
-		(*arr)[i] = a
-		return true
-	}
-	return false
+func PokeImpl(i int64, a r.Value, arr r.Value) bool {
+	return r.STArrayPoke(arr, i, a)
 }
 
-func LengthImpl(arr *[]interface{}) interface{} {
-	return int64(len(*arr))
+func LengthImpl(arr r.Value) int64 {
+	return r.STArrayLength(arr)
 }
 
-func PopImpl(just func(interface{}) interface{}, nothing interface{}, arr *[]interface{}) interface{} {
-	if len(*arr) > 0 {
-		last := (*arr)[len(*arr)-1]
-		*arr = (*arr)[:len(*arr)-1]
-		return just(last)
+func PopImpl(just func(r.Value) r.Value, nothing r.Value, arr r.Value) r.Value {
+	if v, ok := r.STArrayPop(arr); ok {
+		return just(v)
 	}
 	return nothing
 }
 
-func PushAllImpl(xs []interface{}, arr *[]interface{}) interface{} {
-	*arr = append(*arr, xs...)
-	return int64(len(*arr))
+func PushAllImpl(xs r.Value, arr r.Value) int64 {
+	return r.STArrayPushAll(xs, arr)
 }
 
-func PushImpl(x interface{}, arr *[]interface{}) interface{} {
-	*arr = append(*arr, x)
-	return int64(len(*arr))
+func PushImpl(x r.Value, arr r.Value) int64 {
+	return r.STArrayPush(arr, x)
 }
 
-func ShiftImpl(just func(interface{}) interface{}, nothing interface{}, arr *[]interface{}) interface{} {
-	if len(*arr) > 0 {
-		first := (*arr)[0]
-		*arr = (*arr)[1:]
-		return just(first)
+func ShiftImpl(just func(r.Value) r.Value, nothing r.Value, arr r.Value) r.Value {
+	if v, ok := r.STArrayShift(arr); ok {
+		return just(v)
 	}
 	return nothing
 }
 
-func UnshiftAllImpl(xs []interface{}, arr *[]interface{}) interface{} {
-	*arr = append(xs, *arr...)
-	return int64(len(*arr))
+func UnshiftAllImpl(xs r.Value, arr r.Value) int64 {
+	return r.STArrayUnshiftAll(xs, arr)
 }
 
-func UnshiftImpl(x interface{}, arr *[]interface{}) interface{} {
-	*arr = append([]interface{}{x}, *arr...)
-	return int64(len(*arr))
+func UnshiftImpl(x r.Value, arr r.Value) int64 {
+	return r.STArrayUnshift(arr, x)
 }
 
-func SpliceImpl(start int64, count int64, xs []interface{}, arr *[]interface{}) interface{} {
-	removed := make([]interface{}, count)
-	copy(removed, (*arr)[start:start+count])
-	
-	newArr := make([]interface{}, 0, len(*arr) - int(count) + len(xs))
-	newArr = append(newArr, (*arr)[:start]...)
-	newArr = append(newArr, xs...)
-	newArr = append(newArr, (*arr)[start+count:]...)
-	*arr = newArr
-	return removed
+func SpliceImpl(start int64, count int64, xs r.Value, arr r.Value) r.Value {
+	return r.STArraySplice(start, count, xs, arr)
 }
 
-func UnsafeFreezeImpl(arr *[]interface{}) []interface{} {
-	return *arr
+func UnsafeFreezeImpl(arr r.Value) r.Value {
+	return r.STArrayUnsafeFreeze(arr)
 }
 
-func UnsafeThawImpl(xs []interface{}) *[]interface{} {
-	return &xs
+func UnsafeThawImpl(xs r.Value) r.Value {
+	return r.STArrayUnsafeThaw(xs)
 }
 
-func FreezeImpl(arr *[]interface{}) []interface{} {
-	return *arr
+func FreezeImpl(arr r.Value) r.Value {
+	return r.STArrayFreeze(arr)
 }
 
-func ThawImpl(xs []interface{}) *[]interface{} {
-	return &xs
+func ThawImpl(xs r.Value) r.Value {
+	return r.STArrayThaw(xs)
 }
 
-func CloneImpl(arr *[]interface{}) *[]interface{} {
-	res := make([]interface{}, len(*arr))
-	copy(res, *arr)
-	return &res
+func CloneImpl(arr r.Value) r.Value {
+	return r.STArrayClone(arr)
 }
 
-// stSortSlice avoids sort.SliceStable's reflection-based swaps.
-type stSortSlice struct {
-	xs   []interface{}
-	less func(a, b interface{}) bool
+func SortByImpl(f func(r.Value, r.Value) r.Value, toInt func(r.Value) int64, arr r.Value) r.Value {
+	return r.STArraySortBy(f, toInt, arr)
 }
 
-func (s stSortSlice) Len() int           { return len(s.xs) }
-func (s stSortSlice) Less(i, j int) bool { return s.less(s.xs[i], s.xs[j]) }
-func (s stSortSlice) Swap(i, j int)      { s.xs[i], s.xs[j] = s.xs[j], s.xs[i] }
-
-func SortByImpl(f func(interface{}, interface{}) interface{}, toInt func(interface{}) int64, arr *[]interface{}) interface{} {
-	sort.Stable(stSortSlice{
-		xs: *arr,
-		less: func(a, b interface{}) bool {
-			return toInt(f(a, b)) < 0
-		},
-	})
-	return arr
-}
-
-func ToAssocArrayImpl(arr *[]interface{}) interface{} {
-	res := make([]interface{}, len(*arr))
-	for i, v := range *arr {
-		res[i] = map[string]interface{}{
-			"value": v,
-			"index": int64(i),
-		}
-	}
-	return res
+func ToAssocArrayImpl(arr r.Value) r.Value {
+	return r.STArrayToAssocArray(arr)
 }

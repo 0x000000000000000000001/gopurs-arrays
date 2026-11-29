@@ -115,19 +115,8 @@ func Reverse(xs []interface{}) []interface{} {
 	return l1
 }
 
-func Concat(xss []r.Value) []r.Value {
-	total := 0
-	for _, v := range xss {
-		total += len(r.Unbox[[]r.Value](v))
-	}
-	if total == 0 {
-		return nil
-	}
-	result := make([]r.Value, 0, total)
-	for _, v := range xss {
-		result = append(result, r.Unbox[[]r.Value](v)...)
-	}
-	return result
+func Concat(xss []r.Value) r.Value {
+	return r.ConcatArrays(xss)
 }
 
 func FilterImpl(f func(r.Value) r.Value, xs []r.Value) []r.Value {
@@ -161,12 +150,12 @@ func SliceImpl(s int64, e int64, l []interface{}) []interface{} {
 	return res
 }
 
-func ZipWithImpl(f func(interface{}, interface{}) interface{}, xs []interface{}, ys []interface{}) []interface{} {
+func ZipWithImpl(f func(r.Value, r.Value) r.Value, xs []r.Value, ys []r.Value) []r.Value {
 	length := len(xs)
 	if len(ys) < length {
 		length = len(ys)
 	}
-	result := make([]interface{}, length)
+	result := make([]r.Value, length)
 	for i := 0; i < length; i++ {
 		result[i] = f(xs[i], ys[i])
 	}

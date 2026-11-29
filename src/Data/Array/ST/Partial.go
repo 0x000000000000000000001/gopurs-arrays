@@ -1,9 +1,11 @@
 package Data_Array_ST_Partial
 
-func PeekImpl(i int64, xs *[]interface{}) interface{} {
-	return (*xs)[i]
+import r "gopurs/output/gopurs_runtime"
+
+func PeekImpl(i int64, xs r.Value) r.Value {
+	return r.STArrayPartialPeek(i, xs)
 }
-func PokeImpl(i int64, a interface{}, xs *[]interface{}) bool {
-	(*xs)[i] = a
-	return true
+
+func PokeImpl(i int64, a r.Value, xs r.Value) bool {
+	return r.STArrayPoke(xs, i, a)
 }
