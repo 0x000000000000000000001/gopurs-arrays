@@ -1,83 +1,72 @@
 package Internal
 
 import "gopurs/output/gopurs_runtime"
-func Foldr1Impl(f func(interface{}) func(interface{}) interface{}, xs []interface{}) interface{} {
-	acc := xs[len(xs)-1]
-	for i := len(xs) - 2; i >= 0; i-- {
-		acc = f(xs[i])(acc)
+
+func Foldr1Impl(f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		acc := xs[n-1]
+		for i := n - 2; i >= 0; i-- {
+			acc = gopurs_runtime.Apply2(f, xs[i], acc)
+		}
+		return acc
+	}
+	acc := gopurs_runtime.ArrayAccess(xsVal, n-1)
+	for i := n - 2; i >= 0; i-- {
+		acc = gopurs_runtime.Apply2(f, gopurs_runtime.ArrayAccess(xsVal, i), acc)
 	}
 	return acc
 }
 
-func Foldl1Impl(f func(interface{}) func(interface{}) interface{}, xs []interface{}) interface{} {
-	acc := xs[0]
-	length := len(xs)
-	for i := 1; i < length; i++ {
-		acc = f(acc)(xs[i])
+func Foldl1Impl(f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		acc := xs[0]
+		for i := 1; i < n; i++ {
+			acc = gopurs_runtime.Apply2(f, acc, xs[i])
+		}
+		return acc
+	}
+	acc := gopurs_runtime.ArrayAccess(xsVal, 0)
+	for i := 1; i < n; i++ {
+		acc = gopurs_runtime.Apply2(f, acc, gopurs_runtime.ArrayAccess(xsVal, i))
 	}
 	return acc
 }
 
 type listNode struct {
-	head interface{}
-	tail interface{}
+	head gopurs_runtime.Value
+	tail *listNode
 }
 
-func Traverse1Impl(apply func(interface{}) func(interface{}) interface{}, mapFn func(interface{}) func(interface{}) interface{}, f func(interface{}) interface{}, array []interface{}) interface{} {
-
+func Traverse1Impl(apply gopurs_runtime.Value, mapFn gopurs_runtime.Value, f gopurs_runtime.Value, arrVal gopurs_runtime.Value) gopurs_runtime.Value {
+	xs := gopurs_runtime.ArrayValues(arrVal)
 	emptyList := &listNode{}
 
-	consList := func(x interface{}) func(interface{}) interface{} {
-		return func(xs interface{}) interface{} {
-			xsNode := gopurs_runtime.Unbox[*listNode](xs.(gopurs_runtime.Value))
-			return &listNode{head: x, tail: xsNode}
+	consList := gopurs_runtime.Func2(func(x gopurs_runtime.Value, tail gopurs_runtime.Value) gopurs_runtime.Value {
+		xsNode := gopurs_runtime.Unbox[*listNode](tail)
+		return gopurs_runtime.Any(&listNode{head: x, tail: xsNode})
+	})
+
+	finalCell := gopurs_runtime.Func(func(head gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Any(&listNode{head: head, tail: emptyList})
+	})
+
+	listToArray := gopurs_runtime.Func(func(list gopurs_runtime.Value) gopurs_runtime.Value {
+		var arr []gopurs_runtime.Value
+		node := gopurs_runtime.Unbox[*listNode](list)
+		for node != nil && node != emptyList {
+			arr = append(arr, node.head)
+			node = node.tail
 		}
+		return gopurs_runtime.Array(arr)
+	})
+
+	acc := gopurs_runtime.Apply2(mapFn, finalCell, gopurs_runtime.Apply(f, xs[len(xs)-1]))
+	for i := len(xs) - 2; i >= 0; i-- {
+		acc = gopurs_runtime.Apply2(apply, gopurs_runtime.Apply2(mapFn, consList, gopurs_runtime.Apply(f, xs[i])), acc)
 	}
-
-	finalCell := func(head interface{}) interface{} {
-		return &listNode{head: head, tail: emptyList}
-	}
-
-	listToArray := func(list interface{}) interface{} {
-		var arr []interface{}
-		xs := gopurs_runtime.Unbox[*listNode](list.(gopurs_runtime.Value))
-		for xs != emptyList {
-			arr = append(arr, xs.head)
-			xs = xs.tail.(*listNode)
-		}
-		if arr == nil {
-			return []interface{}{}
-		}
-		return arr
-	}
-
-	buildFrom := func(x interface{}) func(interface{}) interface{} {
-		return func(ys interface{}) interface{} {
-			return apply(mapFn(consList)(f(x)))(ys)
-		}
-	}
-
-	var goFn func(interface{}, int, []interface{}) interface{}
-	goFn = func(acc interface{}, currentLen int, xs []interface{}) interface{} {
-		if currentLen == 0 {
-			return acc
-		}
-		last := xs[currentLen-1]
-		return func() interface{} {
-			return goFn(buildFrom(last)(acc), currentLen-1, xs)
-		}
-	}
-
-	acc := mapFn(finalCell)(f(array[len(array)-1]))
-	result := goFn(acc, len(array)-1, array)
-
-	for {
-		fn, isFunc := result.(func() interface{})
-		if !isFunc {
-			break
-		}
-		result = fn()
-	}
-
-	return mapFn(listToArray)(result)
+	return gopurs_runtime.Apply2(mapFn, listToArray, acc)
 }

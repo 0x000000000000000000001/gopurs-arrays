@@ -1,5 +1,5 @@
 import (
-	r "gopurs/output/gopurs_runtime"
+	"gopurs/output/gopurs_runtime"
 	"slices"
 )
 
@@ -8,7 +8,7 @@ func RangeImpl(start int64, end int64) []int64 {
 	if start > end {
 		step = -1
 	}
-	size := (end - start) * step + 1
+	size := (end - start)*step + 1
 	result := make([]int64, size)
 	i := start
 	n := 0
@@ -21,163 +21,269 @@ func RangeImpl(start int64, end int64) []int64 {
 	return result
 }
 
-func ReplicateImpl(count int64, value r.Value) r.Value {
+func ReplicateImpl(count int64, value gopurs_runtime.Value) gopurs_runtime.Value {
 	if count < 1 {
-		return r.Array(make([]r.Value, 0))
+		return gopurs_runtime.Array(make([]gopurs_runtime.Value, 0))
 	}
-	if value.Type == r.TypeString {
-		s := r.StrValue(value)
+	if value.Type == gopurs_runtime.TypeString {
+		s := gopurs_runtime.StrValue(value)
 		result := make([]string, count)
 		for i := range result {
 			result[i] = s
 		}
-		return r.StringArray(result)
+		return gopurs_runtime.StringArray(result)
 	}
-	if value.Type == r.TypeInt {
+	if value.Type == gopurs_runtime.TypeInt {
 		if n := int32(value.IntVal); int64(n) == value.IntVal {
 			result := make([]int32, count)
 			for i := range result {
 				result[i] = n
 			}
-			return r.Int32Array(result)
+			return gopurs_runtime.Int32Array(result)
 		}
 		result := make([]int64, count)
 		for i := range result {
 			result[i] = value.IntVal
 		}
-		return r.IntArray(result)
+		return gopurs_runtime.IntArray(result)
 	}
-	result := make([]r.Value, count)
+	result := make([]gopurs_runtime.Value, count)
 	for i := range result {
 		result[i] = value
 	}
-	return r.Array(result)
+	return gopurs_runtime.Array(result)
 }
 
-func Length(xs []interface{}) int64 {
-	return int64(len(xs))
+func Length(xs gopurs_runtime.Value) int64 {
+	return int64(gopurs_runtime.ArrayLength(xs))
 }
 
-func UnconsImpl(empty func(interface{}) interface{}, next func(interface{}, []interface{}) interface{}, xs []interface{}) interface{} {
-	if len(xs) == 0 {
-		return empty(nil)
+func sliceArrayCopy(xsVal gopurs_runtime.Value, s, e int) gopurs_runtime.Value {
+	if s >= e {
+		return gopurs_runtime.Array(nil)
 	}
-	head := xs[0]
-	tail := make([]interface{}, len(xs)-1)
-	copy(tail, xs[1:])
-	return next(head, tail)
+	switch xsVal.Type {
+	case gopurs_runtime.TypeInt32Array:
+		src := gopurs_runtime.Int32Slice(xsVal)
+		out := make([]int32, e-s)
+		copy(out, src[s:e])
+		return gopurs_runtime.Int32Array(out)
+	case gopurs_runtime.TypeIntArray:
+		src := gopurs_runtime.Int64Slice(xsVal)
+		out := make([]int64, e-s)
+		copy(out, src[s:e])
+		return gopurs_runtime.IntArrayRaw(out)
+	case gopurs_runtime.TypeStringArray:
+		src := gopurs_runtime.StringSlice(xsVal)
+		out := make([]string, e-s)
+		copy(out, src[s:e])
+		return gopurs_runtime.StringArray(out)
+	case gopurs_runtime.TypeFloatArray:
+		src := gopurs_runtime.Float64Slice(xsVal)
+		out := make([]float64, e-s)
+		copy(out, src[s:e])
+		return gopurs_runtime.FloatArray(out)
+	default:
+		src := gopurs_runtime.ValueSlice(xsVal)
+		out := make([]gopurs_runtime.Value, e-s)
+		copy(out, src[s:e])
+		return gopurs_runtime.Array(out)
+	}
 }
 
-func IndexImpl(just func(interface{}) interface{}, nothing interface{}, xs []interface{}, i int64) interface{} {
-	if i < 0 || int(i) >= len(xs) {
+func UnconsImpl(empty gopurs_runtime.Value, next gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n == 0 {
+		return gopurs_runtime.Apply(empty, gopurs_runtime.Value{})
+	}
+	head := gopurs_runtime.ArrayAccess(xsVal, 0)
+	tail := sliceArrayCopy(xsVal, 1, n)
+	return gopurs_runtime.Apply2(next, head, tail)
+}
+
+func IndexImpl(just gopurs_runtime.Value, nothing gopurs_runtime.Value, xsVal gopurs_runtime.Value, i int64) gopurs_runtime.Value {
+	if i < 0 || int(i) >= gopurs_runtime.ArrayLength(xsVal) {
 		return nothing
 	}
-	return just(xs[int(i)])
+	return gopurs_runtime.Apply(just, gopurs_runtime.ArrayAccess(xsVal, int(i)))
 }
 
-func _UpdateAt(just func([]interface{}) interface{}, nothing interface{}, i int64, a interface{}, xs []interface{}) interface{} {
-	if i < 0 || int(i) >= len(xs) {
+func _UpdateAt(just gopurs_runtime.Value, nothing gopurs_runtime.Value, i int64, a gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if i < 0 || int(i) >= n {
 		return nothing
 	}
-	l1 := make([]interface{}, len(xs))
+	xs := gopurs_runtime.ArrayValues(xsVal)
+	l1 := make([]gopurs_runtime.Value, n)
 	copy(l1, xs)
 	l1[int(i)] = a
-	return just(l1)
+	return gopurs_runtime.Apply(just, gopurs_runtime.Array(l1))
 }
 
-func _InsertAt(just func([]interface{}) interface{}, nothing interface{}, i int64, a interface{}, xs []interface{}) interface{} {
-	if i < 0 || int(i) > len(xs) {
+func _InsertAt(just gopurs_runtime.Value, nothing gopurs_runtime.Value, i int64, a gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if i < 0 || int(i) > n {
 		return nothing
 	}
-	l1 := make([]interface{}, 0, len(xs)+1)
-	l1 = append(l1, xs[:int(i)]...)
-	l1 = append(l1, a)
-	l1 = append(l1, xs[int(i):]...)
-	return just(l1)
+	xs := gopurs_runtime.ArrayValues(xsVal)
+	idx := int(i)
+	l1 := make([]gopurs_runtime.Value, n+1)
+	copy(l1[:idx], xs[:idx])
+	l1[idx] = a
+	copy(l1[idx+1:], xs[idx:])
+	return gopurs_runtime.Apply(just, gopurs_runtime.Array(l1))
 }
 
-func _DeleteAt(just func([]interface{}) interface{}, nothing interface{}, i int64, xs []interface{}) interface{} {
-	if i < 0 || int(i) >= len(xs) {
+func _DeleteAt(just gopurs_runtime.Value, nothing gopurs_runtime.Value, i int64, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if i < 0 || int(i) >= n {
 		return nothing
 	}
-	l1 := make([]interface{}, 0, len(xs)-1)
-	l1 = append(l1, xs[:int(i)]...)
-	l1 = append(l1, xs[int(i)+1:]...)
-	return just(l1)
+	xs := gopurs_runtime.ArrayValues(xsVal)
+	idx := int(i)
+	l1 := make([]gopurs_runtime.Value, n-1)
+	copy(l1[:idx], xs[:idx])
+	copy(l1[idx:], xs[idx+1:])
+	return gopurs_runtime.Apply(just, gopurs_runtime.Array(l1))
 }
 
-func Reverse(xs []interface{}) []interface{} {
-	l := len(xs)
-	l1 := make([]interface{}, l)
-	for i := 0; i < l; i++ {
-		l1[i] = xs[l-1-i]
+func Reverse(xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n == 0 {
+		return gopurs_runtime.Array(nil)
 	}
-	return l1
+	switch xsVal.Type {
+	case gopurs_runtime.TypeInt32Array:
+		src := gopurs_runtime.Int32Slice(xsVal)
+		out := make([]int32, n)
+		for i := 0; i < n; i++ {
+			out[i] = src[n-1-i]
+		}
+		return gopurs_runtime.Int32Array(out)
+	case gopurs_runtime.TypeIntArray:
+		src := gopurs_runtime.Int64Slice(xsVal)
+		out := make([]int64, n)
+		for i := 0; i < n; i++ {
+			out[i] = src[n-1-i]
+		}
+		return gopurs_runtime.IntArrayRaw(out)
+	case gopurs_runtime.TypeStringArray:
+		src := gopurs_runtime.StringSlice(xsVal)
+		out := make([]string, n)
+		for i := 0; i < n; i++ {
+			out[i] = src[n-1-i]
+		}
+		return gopurs_runtime.StringArray(out)
+	case gopurs_runtime.TypeFloatArray:
+		src := gopurs_runtime.Float64Slice(xsVal)
+		out := make([]float64, n)
+		for i := 0; i < n; i++ {
+			out[i] = src[n-1-i]
+		}
+		return gopurs_runtime.FloatArray(out)
+	default:
+		src := gopurs_runtime.ValueSlice(xsVal)
+		out := make([]gopurs_runtime.Value, n)
+		for i := 0; i < n; i++ {
+			out[i] = src[n-1-i]
+		}
+		return gopurs_runtime.Array(out)
+	}
 }
 
-func Concat(xss []r.Value) r.Value {
-	return r.ConcatArrays(xss)
+func Concat(xss gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.ConcatArrays(gopurs_runtime.ArrayValues(xss))
 }
 
-func FilterImpl(f func(r.Value) r.Value, xs []r.Value) []r.Value {
-	result := make([]r.Value, 0, len(xs))
-	for _, x := range xs {
-		if r.Unbox[bool](f(x)) {
-			result = append(result, x)
+func FilterImpl(f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n == 0 {
+		return gopurs_runtime.Array(nil)
+	}
+	result := make([]gopurs_runtime.Value, 0, n)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for _, x := range xs {
+			if gopurs_runtime.Apply(f, x).IntVal != 0 {
+				result = append(result, x)
+			}
+		}
+	} else {
+		for i := 0; i < n; i++ {
+			x := gopurs_runtime.ArrayAccess(xsVal, i)
+			if gopurs_runtime.Apply(f, x).IntVal != 0 {
+				result = append(result, x)
+			}
 		}
 	}
-	if len(result) == 0 {
-		return nil
-	}
-	return result
+	return gopurs_runtime.Array(result)
 }
 
-func SliceImpl(s int64, e int64, l []interface{}) []interface{} {
+func SliceImpl(s int64, e int64, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
 	sInt := int(s)
 	eInt := int(e)
 	if sInt < 0 {
-		sInt = len(l) + sInt
+		sInt = n + sInt
 	}
 	if eInt < 0 {
-		eInt = len(l) + eInt
+		eInt = n + eInt
 	}
-	if sInt < 0 { sInt = 0 }
-	if eInt > len(l) { eInt = len(l) }
-	if sInt > eInt { sInt = eInt }
-	
-	res := make([]interface{}, eInt-sInt)
-	copy(res, l[sInt:eInt])
-	return res
+	if sInt < 0 {
+		sInt = 0
+	}
+	if eInt > n {
+		eInt = n
+	}
+	if sInt > eInt {
+		sInt = eInt
+	}
+	return sliceArrayCopy(xsVal, sInt, eInt)
 }
 
-func ZipWithImpl(f func(r.Value, r.Value) r.Value, xs []r.Value, ys []r.Value) []r.Value {
-	length := len(xs)
-	if len(ys) < length {
-		length = len(ys)
+func ZipWithImpl(f gopurs_runtime.Value, xsVal gopurs_runtime.Value, ysVal gopurs_runtime.Value) gopurs_runtime.Value {
+	xlen := gopurs_runtime.ArrayLength(xsVal)
+	ylen := gopurs_runtime.ArrayLength(ysVal)
+	length := xlen
+	if ylen < length {
+		length = ylen
 	}
-	result := make([]r.Value, length)
-	for i := 0; i < length; i++ {
-		result[i] = f(xs[i], ys[i])
+	if length == 0 {
+		return gopurs_runtime.Array(nil)
 	}
-	return result
+	result := make([]gopurs_runtime.Value, length)
+	if xsVal.Type == gopurs_runtime.TypeArray && ysVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		ys := gopurs_runtime.ValueSlice(ysVal)
+		for i := 0; i < length; i++ {
+			result[i] = gopurs_runtime.Apply2(f, xs[i], ys[i])
+		}
+	} else {
+		for i := 0; i < length; i++ {
+			result[i] = gopurs_runtime.Apply2(f, gopurs_runtime.ArrayAccess(xsVal, i), gopurs_runtime.ArrayAccess(ysVal, i))
+		}
+	}
+	return gopurs_runtime.Array(result)
 }
 
-func UnsafeIndexImpl(xs []r.Value, n int64) r.Value {
-	return xs[int(n)]
+func UnsafeIndexImpl(xsVal gopurs_runtime.Value, n int64) gopurs_runtime.Value {
+	return gopurs_runtime.ArrayAccess(xsVal, int(n))
 }
 
-func SortByImpl(compare func(r.Value, r.Value) r.Value, fromOrdering func(r.Value) int64, xs []r.Value) []r.Value {
-	if len(xs) < 2 {
-		return xs
+func SortByImpl(compare gopurs_runtime.Value, fromOrdering gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n < 2 {
+		return xsVal
 	}
-	out := make([]r.Value, len(xs))
+	xs := gopurs_runtime.ArrayValues(xsVal)
+	out := make([]gopurs_runtime.Value, n)
 	copy(out, xs)
 	// Recognize a single monotone run before the general stable sort. A
 	// decreasing run must be strict: reversing equal keys would lose stability.
-	descending := fromOrdering(compare(out[1], out[0])) < 0
+	descending := gopurs_runtime.Apply(fromOrdering, gopurs_runtime.Apply2(compare, out[1], out[0])).IntVal < 0
 	i := 2
 	for ; i < len(out); i++ {
-		order := fromOrdering(compare(out[i], out[i-1]))
+		order := gopurs_runtime.Apply(fromOrdering, gopurs_runtime.Apply2(compare, out[i], out[i-1])).IntVal
 		if (descending && order >= 0) || (!descending && order < 0) {
 			break
 		}
@@ -186,132 +292,208 @@ func SortByImpl(compare func(r.Value, r.Value) r.Value, fromOrdering func(r.Valu
 		if descending {
 			slices.Reverse(out)
 		}
-		return out
+		return gopurs_runtime.Array(out)
 	}
-	slices.SortStableFunc(out, func(a, b r.Value) int {
-		return int(fromOrdering(compare(a, b)))
+	slices.SortStableFunc(out, func(a, b gopurs_runtime.Value) int {
+		return int(gopurs_runtime.Apply(fromOrdering, gopurs_runtime.Apply2(compare, a, b)).IntVal)
 	})
-	return out
+	return gopurs_runtime.Array(out)
 }
 
-func ScanrImpl(f func(interface{}, interface{}) interface{}, b interface{}, xs []interface{}) []interface{} {
-	out := make([]interface{}, len(xs))
-	acc := b
-	for i := len(xs) - 1; i >= 0; i-- {
-		acc = f(xs[i], acc)
-		out[i] = acc
+func ScanrImpl(f gopurs_runtime.Value, b gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n == 0 {
+		return gopurs_runtime.Array(nil)
 	}
-	return out
-}
-
-func ScanlImpl(f func(interface{}, interface{}) interface{}, b interface{}, xs []interface{}) []interface{} {
-	out := make([]interface{}, len(xs))
+	out := make([]gopurs_runtime.Value, n)
 	acc := b
-	for i := 0; i < len(xs); i++ {
-		acc = f(acc, xs[i])
-		out[i] = acc
-	}
-	return out
-}
-
-func PartitionImpl(f func(interface{}) bool, xs []interface{}) map[string]interface{} {
-	var yes []interface{}
-	var no []interface{}
-	for _, x := range xs {
-		if f(x) {
-			yes = append(yes, x)
-		} else {
-			no = append(no, x)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for i := n - 1; i >= 0; i-- {
+			acc = gopurs_runtime.Apply2(f, xs[i], acc)
+			out[i] = acc
+		}
+	} else {
+		for i := n - 1; i >= 0; i-- {
+			acc = gopurs_runtime.Apply2(f, gopurs_runtime.ArrayAccess(xsVal, i), acc)
+			out[i] = acc
 		}
 	}
-	return map[string]interface{}{
-		"yes": yes,
-		"no":  no,
+	return gopurs_runtime.Array(out)
+}
+
+func ScanlImpl(f gopurs_runtime.Value, b gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n == 0 {
+		return gopurs_runtime.Array(nil)
 	}
+	out := make([]gopurs_runtime.Value, n)
+	acc := b
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for i := 0; i < n; i++ {
+			acc = gopurs_runtime.Apply2(f, acc, xs[i])
+			out[i] = acc
+		}
+	} else {
+		for i := 0; i < n; i++ {
+			acc = gopurs_runtime.Apply2(f, acc, gopurs_runtime.ArrayAccess(xsVal, i))
+			out[i] = acc
+		}
+	}
+	return gopurs_runtime.Array(out)
+}
+
+var partitionRecordKeys = gopurs_runtime.InternRecordKeys2("no", "yes")
+
+func PartitionImpl(f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	var yes []gopurs_runtime.Value
+	var no []gopurs_runtime.Value
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for _, x := range xs {
+			if gopurs_runtime.Apply(f, x).IntVal != 0 {
+				yes = append(yes, x)
+			} else {
+				no = append(no, x)
+			}
+		}
+	} else {
+		for i := 0; i < n; i++ {
+			x := gopurs_runtime.ArrayAccess(xsVal, i)
+			if gopurs_runtime.Apply(f, x).IntVal != 0 {
+				yes = append(yes, x)
+			} else {
+				no = append(no, x)
+			}
+		}
+	}
+	return gopurs_runtime.RecordShape2(partitionRecordKeys, gopurs_runtime.Array(no), gopurs_runtime.Array(yes))
 }
 
 type consList struct {
-	head interface{}
-	tail interface{}
+	head gopurs_runtime.Value
+	tail *consList
 }
 
-func FromFoldableImpl(foldr func(func(interface{}) func(interface{}) interface{}, interface{}, interface{}) interface{}, xsVal interface{}) []interface{} {
-	var emptyList interface{} = nil
-
-	curryCons := func(head interface{}) func(interface{}) interface{} {
-		return func(tail interface{}) interface{} {
-			return &consList{head: head, tail: tail}
+func FromFoldableImpl(foldr gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	emptyVal := gopurs_runtime.Any((*consList)(nil))
+	curryCons := gopurs_runtime.Func2(func(head gopurs_runtime.Value, tail gopurs_runtime.Value) gopurs_runtime.Value {
+		var next *consList
+		if tail.Type == gopurs_runtime.TypeAny && tail.UnsafePtr != nil {
+			next, _ = (*(*any)(tail.UnsafePtr)).(*consList)
 		}
+		return gopurs_runtime.Any(&consList{head: head, tail: next})
+	})
+
+	list := gopurs_runtime.Apply3(foldr, curryCons, emptyVal, xsVal)
+	var curr *consList
+	if list.Type == gopurs_runtime.TypeAny && list.UnsafePtr != nil {
+		curr, _ = (*(*any)(list.UnsafePtr)).(*consList)
 	}
-
-	list := foldr(curryCons, emptyList, xsVal)
-
-	var unboxAny func(interface{}) interface{}
-	unboxAny = func(v interface{}) interface{} {
-		if val, ok := v.(gopurs_runtime.Value); ok && val.Type == gopurs_runtime.TypeAny {
-			if val.UnsafePtr != nil {
-				return unboxAny(*(*any)(val.UnsafePtr))
-			}
-			return nil
-		}
-		return v
+	if curr == nil {
+		return gopurs_runtime.Array(nil)
 	}
-
-	list = unboxAny(list)
-
-	var result []interface{}
-	curr, ok := list.(*consList)
-	for ok && curr != nil {
+	var result []gopurs_runtime.Value
+	for curr != nil {
 		result = append(result, curr.head)
-		curr, ok = unboxAny(curr.tail).(*consList)
+		curr = curr.tail
 	}
-	
-	if result == nil {
-		return make([]interface{}, 0)
-	}
-	return result
+	return gopurs_runtime.Array(result)
 }
 
-func FindMapImpl(nothing interface{}, isJust func(interface{}) bool, f func(interface{}) interface{}, xs []interface{}) interface{} {
-	for _, x := range xs {
-		res := f(x)
-		if isJust(res) {
-			return res
+func FindMapImpl(nothing gopurs_runtime.Value, isJust gopurs_runtime.Value, f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for _, x := range xs {
+			res := gopurs_runtime.Apply(f, x)
+			if gopurs_runtime.Apply(isJust, res).IntVal != 0 {
+				return res
+			}
+		}
+	} else {
+		for i := 0; i < n; i++ {
+			res := gopurs_runtime.Apply(f, gopurs_runtime.ArrayAccess(xsVal, i))
+			if gopurs_runtime.Apply(isJust, res).IntVal != 0 {
+				return res
+			}
 		}
 	}
 	return nothing
 }
 
-func FindLastIndexImpl(just func(int64) interface{}, nothing interface{}, f func(interface{}) bool, xs []interface{}) interface{} {
-	for i := len(xs) - 1; i >= 0; i-- {
-		if f(xs[i]) {
-			return just(int64(i))
+func FindLastIndexImpl(just gopurs_runtime.Value, nothing gopurs_runtime.Value, f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for i := n - 1; i >= 0; i-- {
+			if gopurs_runtime.Apply(f, xs[i]).IntVal != 0 {
+				return gopurs_runtime.Apply(just, gopurs_runtime.Int(int64(i)))
+			}
+		}
+	} else {
+		for i := n - 1; i >= 0; i-- {
+			if gopurs_runtime.Apply(f, gopurs_runtime.ArrayAccess(xsVal, i)).IntVal != 0 {
+				return gopurs_runtime.Apply(just, gopurs_runtime.Int(int64(i)))
+			}
 		}
 	}
 	return nothing
 }
 
-func FindIndexImpl(just func(int64) interface{}, nothing interface{}, f func(interface{}) bool, xs []interface{}) interface{} {
-	for i := 0; i < len(xs); i++ {
-		if f(xs[i]) {
-			return just(int64(i))
+func FindIndexImpl(just gopurs_runtime.Value, nothing gopurs_runtime.Value, f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for i, x := range xs {
+			if gopurs_runtime.Apply(f, x).IntVal != 0 {
+				return gopurs_runtime.Apply(just, gopurs_runtime.Int(int64(i)))
+			}
+		}
+	} else {
+		for i := 0; i < n; i++ {
+			if gopurs_runtime.Apply(f, gopurs_runtime.ArrayAccess(xsVal, i)).IntVal != 0 {
+				return gopurs_runtime.Apply(just, gopurs_runtime.Int(int64(i)))
+			}
 		}
 	}
 	return nothing
 }
 
-func AnyImpl[A any](p func(A) bool, xs []A) bool {
-	for _, x := range xs {
-		if p(x) {
+func AnyImpl(p gopurs_runtime.Value, xsVal gopurs_runtime.Value) bool {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for _, x := range xs {
+			if gopurs_runtime.Apply(p, x).IntVal != 0 {
+				return true
+			}
+		}
+		return false
+	}
+	for i := 0; i < n; i++ {
+		if gopurs_runtime.Apply(p, gopurs_runtime.ArrayAccess(xsVal, i)).IntVal != 0 {
 			return true
 		}
 	}
 	return false
 }
 
-func AllImpl(p func(interface{}) bool, xs []interface{}) bool {
-	for _, x := range xs {
-		if !p(x) {
+func AllImpl(p gopurs_runtime.Value, xsVal gopurs_runtime.Value) bool {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for _, x := range xs {
+			if gopurs_runtime.Apply(p, x).IntVal == 0 {
+				return false
+			}
+		}
+		return true
+	}
+	for i := 0; i < n; i++ {
+		if gopurs_runtime.Apply(p, gopurs_runtime.ArrayAccess(xsVal, i)).IntVal == 0 {
 			return false
 		}
 	}
