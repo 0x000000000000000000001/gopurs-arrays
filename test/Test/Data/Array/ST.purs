@@ -3,9 +3,10 @@ module Test.Data.Array.ST (testArrayST) where
 import Prelude
 
 import Control.Monad.ST as ST
-import Data.Array (range)
+import Data.Array (range, (!!))
 import Data.Array.ST (withArray)
 import Data.Array.ST as STA
+import Data.Array.ST.Iterator as STAI
 import Data.Foldable (all)
 import Data.Maybe (Maybe(..), isNothing)
 import Data.Tuple (Tuple(..), fst)
@@ -314,6 +315,63 @@ testArrayST = do
   assert $ all (\{ value: v, index: i } -> v == (i + 1) * 10) $ ST.run (do
     arr <- STA.thaw [10, 20, 30, 40, 50]
     STA.toAssocArray arr)
+
+  assert $ ST.run (do
+    arr <- STA.thaw nil
+    STA.toAssocArray arr) == []
+
+  log "modify should update in-bounds elements and ignore out-of-bounds indices"
+  assert $ STA.run (do
+    arr <- STA.thaw [1, 2, 3]
+    ok1 <- STA.modify 1 (_ * 10) arr
+    ok2 <- STA.modify 9 (_ * 10) arr
+    _ <- STA.push (if ok1 && not ok2 then 1 else 0) arr
+    pure arr) == [1, 20, 3, 1]
+
+  log "STArray operations should work across String, Number, and Record arrays"
+  assert $ STA.run (do
+    arr <- STA.thaw ["b", "c"]
+    _ <- STA.unshift "a" arr
+    _ <- STA.push "d" arr
+    _ <- STA.poke 2 "C" arr
+    removed <- STA.splice 1 1 ["B", "B2"] arr
+    _ <- STA.pushAll removed arr
+    pure arr) == ["a", "B", "B2", "C", "d", "b"]
+
+  assert $ ST.run (do
+    arr <- STA.thaw [3.5, 1.5, 2.5]
+    _ <- STA.sort arr
+    STA.freeze arr) == [1.5, 2.5, 3.5]
+
+  assert $ ST.run (do
+    arr <- STA.thaw [ { k: "b", v: 2 }, { k: "a", v: 1 } ]
+    copy <- STA.clone arr
+    _ <- STA.sortBy (comparing _.v) arr
+    sorted <- STA.freeze arr
+    orig <- STA.freeze copy
+    pure { sorted, orig }) == { sorted: [ { k: "a", v: 1 }, { k: "b", v: 2 } ], orig: [ { k: "b", v: 2 }, { k: "a", v: 1 } ] }
+
+  log "ST.Iterator should iterate, peek, pushWhile, and pushAll cleanly"
+  assert $ ST.run (do
+    let src = [1, 2, 3, 4, 5]
+    iter <- STAI.iterator (src !! _)
+    firstPeek <- STAI.peek iter
+    firstNext <- STAI.next iter
+    out <- STA.new
+    STAI.pushWhile (_ < 4) iter out
+    beforeEnd <- STAI.exhausted iter
+    STAI.pushAll iter out
+    afterEnd <- STAI.exhausted iter
+    finalArr <- STA.freeze out
+    pure { firstPeek, firstNext, beforeEnd, afterEnd, finalArr })
+    == { firstPeek: Just 1, firstNext: Just 1, beforeEnd: false, afterEnd: true, finalArr: [2, 3, 4, 5] }
+
+  assert $ STA.run (do
+    let src = ["x", "y", "z"]
+    iter <- STAI.iterator (src !! _)
+    out <- STA.new
+    STAI.iterate iter \s -> void $ STA.push (s <> "!") out
+    pure out) == ["x!", "y!", "z!"]
 
 nil :: Array Int
 nil = []

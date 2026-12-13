@@ -416,6 +416,23 @@ testNonEmptyArray = do
   assert $ NEA.transpose' (fromArray [[10,11], [20], [30,31,32]]) ==
                           (Just $ fromArray [[10,20,30], [11,31], [32]])
 
+  log "fromArray should return Nothing for an empty array"
+  assert $ NEA.fromArray ([] :: Array Int) == Nothing
+
+  log "partition should split NonEmptyArray elements by predicate"
+  assert $ NEA.partition odd (fromArray [1, 2, 3, 4]) == { yes: [1, 3], no: [2, 4] }
+
+  log "foldl1, foldr1, and traverse1 should work across Int, Number, Record, singleton, and failure cases"
+  assert $ foldl1 (-) (fromArray [10, 3, 2]) == 5
+  assert $ foldr1 (-) (fromArray [10, 3, 2]) == 9
+  assert $ foldl1 (-) (fromArray [10.0, 2.5, 1.5]) == 6.0
+  assert $ foldr1 (-) (fromArray [10.0, 2.5, 1.5]) == 9.0
+  assert $ foldl1 (\a b -> { k: a.k <> b.k }) (fromArray [ { k: "a" }, { k: "b" }, { k: "c" } ]) == { k: "abc" }
+  assert $ foldr1 (\a b -> { k: a.k <> b.k }) (fromArray [ { k: "a" }, { k: "b" }, { k: "c" } ]) == { k: "abc" }
+  assert $ traverse1 Just (NEA.singleton "only") == Just (NEA.singleton "only")
+  assert $ traverse1 (\x -> if x == 2 then Nothing else Just (x * 10)) (fromArray [1, 2, 3]) == Nothing
+  assert $ traverse1 (\n -> Just (n + 0.5)) (fromArray [1.0, 2.0, 3.0]) == Just (fromArray [1.5, 2.5, 3.5])
+
 odd :: Int -> Boolean
 odd n = n `mod` 2 /= zero
 

@@ -1,1 +1,53 @@
-spago.go.yaml
+package:
+  name: arrays
+  dependencies:
+    - bifunctors
+    - control
+    - foldable-traversable
+    - functions
+    - maybe
+    - nonempty
+    - partial
+    - prelude
+    - safe-coerce
+    - st
+    - tailrec
+    - tuples
+    - unfoldable
+    - unsafe-coerce
+
+  test:
+    main: Test.Main
+    dependencies:
+      - assert
+      - console
+      - const
+      - effect
+      - orders
+
+workspace:
+  packageSet:
+    registry: 77.10.1
+  extraPackages:
+    assert:
+      path: "../gopurs-assert"
+    console:
+      path: "../gopurs-console"
+    effect:
+      path: "../gopurs-effect"
+    foldable-traversable:
+      path: "../gopurs-foldable-traversable"
+    functions:
+      path: "../gopurs-functions"
+    partial:
+      path: "../gopurs-partial"
+    prelude:
+      path: "../gopurs-prelude"
+    refs:
+      path: "../gopurs-refs"
+    st:
+      path: "../gopurs-st"
+    unfoldable:
+      path: "../gopurs-unfoldable"
+    unsafe-coerce:
+      path: "../gopurs-unsafe-coerce"

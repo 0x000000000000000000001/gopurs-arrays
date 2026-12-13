@@ -1,3 +1,8 @@
+package arrays
+
+// Uses gopurs_runtime directly to preserve packed-array fast paths
+// (TypeInt32Array, TypeIntArray, TypeStringArray, TypeFloatArray, ArrayLength,
+// ArrayAccess, ValueSlice, RecordShape2).
 import (
 	"gopurs/output/gopurs_runtime"
 	"slices"
@@ -8,7 +13,7 @@ func RangeImpl(start int64, end int64) []int64 {
 	if start > end {
 		step = -1
 	}
-	size := (end - start)*step + 1
+	size := (end-start)*step + 1
 	result := make([]int64, size)
 	i := start
 	n := 0

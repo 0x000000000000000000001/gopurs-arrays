@@ -1,5 +1,6 @@
-package Data_Array_ST_Partial
+package partial
 
+// Uses gopurs_runtime directly for the STArray partial runtime ABI primitives.
 import "gopurs/output/gopurs_runtime"
 
 func PeekImpl(i int64, xs gopurs_runtime.Value) gopurs_runtime.Value {

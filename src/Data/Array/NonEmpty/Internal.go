@@ -1,5 +1,7 @@
-package Internal
+package internal
 
+// Uses gopurs_runtime directly to preserve packed-array fast paths in
+// Foldr1Impl/Foldl1Impl and runtime Value closures in Traverse1Impl.
 import "gopurs/output/gopurs_runtime"
 
 func Foldr1Impl(f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {

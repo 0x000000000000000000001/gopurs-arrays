@@ -481,6 +481,67 @@ testArray = do
     , [4,0,0,1,25,36,458,5842,23757]
     ]
 
+  log "partition should split elements by predicate across types"
+  assert $ A.partition (_ > 0) nil == { yes: [], no: [] }
+  assert $ A.partition odd [1, 2, 3, 4, 5] == { yes: [1, 3, 5], no: [2, 4] }
+  assert $ A.partition (_ >= "b") ["a", "c", "b", "a"] == { yes: ["c", "b"], no: ["a", "a"] }
+  assert $ A.partition (_ > 1.5) [0.5, 2.0, 1.5, 3.25] == { yes: [2.0, 3.25], no: [0.5, 1.5] }
+  assert $ A.partition (\r -> r.active) [ { k: "a", active: true }, { k: "b", active: false } ]
+    == { yes: [ { k: "a", active: true } ], no: [ { k: "b", active: false } ] }
+
+  log "slice should handle normal, negative, empty, and out-of-bounds indices across types"
+  assert $ A.slice 1 3 [1, 2, 3, 4] == [2, 3]
+  assert $ A.slice (-2) 4 [1, 2, 3, 4] == [3, 4]
+  assert $ A.slice 0 (-1) [1, 2, 3, 4] == [1, 2, 3]
+  assert $ A.slice 3 1 [1, 2, 3, 4] == []
+  assert $ A.slice (-10) 10 [1, 2] == [1, 2]
+  assert $ A.slice 1 3 ["a", "b", "c", "d"] == ["b", "c"]
+  assert $ A.slice 1 3 [0.5, 1.5, 2.5, 3.5] == [1.5, 2.5]
+  assert $ A.slice 0 2 [ { id: 1 }, { id: 2 }, { id: 3 } ] == [ { id: 1 }, { id: 2 } ]
+
+  log "negative indices should return Nothing for insertAt, deleteAt, and updateAt"
+  assert $ A.insertAt (-1) 0 [1, 2] == Nothing
+  assert $ A.deleteAt (-1) [1, 2] == Nothing
+  assert $ A.updateAt (-1) 0 [1, 2] == Nothing
+
+  log "packed and boxed array fast paths should work across Int, String, Number, and Record arrays"
+  assert $ A.replicate 3 42 == [42, 42, 42]
+  assert $ A.replicate 3 "go" == ["go", "go", "go"]
+  assert $ A.replicate 3 1.25 == [1.25, 1.25, 1.25]
+  assert $ A.replicate 2 { k: "x" } == [ { k: "x" }, { k: "x" } ]
+  assert $ A.reverse ["a", "b", "c"] == ["c", "b", "a"]
+  assert $ A.reverse [0.5, 1.5, 2.5] == [2.5, 1.5, 0.5]
+  assert $ A.reverse [ { id: 1 }, { id: 2 } ] == [ { id: 2 }, { id: 1 } ]
+  assert $ A.uncons ["a", "b", "c"] == Just { head: "a", tail: ["b", "c"] }
+  assert $ A.uncons [0.5, 1.5] == Just { head: 0.5, tail: [1.5] }
+  assert $ A.filter (_ /= "b") ["a", "b", "c"] == ["a", "c"]
+  assert $ A.filter (_ > 1.0) [0.5, 1.5, 2.5] == [1.5, 2.5]
+  assert $ A.zipWith (\s n -> s <> ":" <> show n) ["a", "b"] [1.5, 2.5, 3.5] == ["a:1.5", "b:2.5"]
+  assert $ A.zipWith (+) nil [1, 2] == nil
+  assert $ A.scanl (<>) "" ["a", "b", "c"] == ["a", "ab", "abc"]
+  assert $ A.scanr (<>) "" ["a", "b", "c"] == ["abc", "bc", "c"]
+  assert $ A.scanl (+) 0.0 [0.5, 1.0, 1.5] == [0.5, 1.5, 3.0]
+  assert $ A.scanr (+) 0.0 [0.5, 1.0, 1.5] == [3.0, 2.5, 1.5]
+  assert $ A.scanl (+) 0 nil == nil
+  assert $ A.scanr (+) 0 nil == nil
+  assert $ A.concat [["a", "b"], [], ["c"]] == ["a", "b", "c"]
+  assert $ A.concat [[0.5], [1.5, 2.5]] == [0.5, 1.5, 2.5]
+  assert $ A.findIndex (_ == "b") ["a", "b", "b"] == Just 1
+  assert $ A.findLastIndex (_ == "b") ["a", "b", "b"] == Just 2
+  assert $ A.findMap (\n -> if n > 1.0 then Just (n * 2.0) else Nothing) [0.5, 1.5, 2.5] == Just 3.0
+  assert $ A.any (_ == "b") ["a", "b"]
+  assert $ not $ A.any (_ == "z") ["a", "b"]
+  assert $ A.all (_ > 0.0) [0.5, 1.5]
+  assert $ not $ A.all (_ > 1.0) [0.5, 1.5]
+
+  log "sortBy should handle monotone ascending, strict descending, and equal-key descending stability"
+  assert $ A.sortBy compare [1, 2, 3, 4] == [1, 2, 3, 4]
+  assert $ A.sortBy compare [4, 3, 2, 1] == [1, 2, 3, 4]
+  assert $ A.sortBy (comparing fst) [Tuple 2 "first", Tuple 2 "second", Tuple 1 "third"]
+    == [Tuple 1 "third", Tuple 2 "first", Tuple 2 "second"]
+  assert $ A.sort ["c", "a", "b"] == ["a", "b", "c"]
+  assert $ A.sort [2.5, 0.5, 1.5] == [0.5, 1.5, 2.5]
+
 nea :: Array ~> NEA.NonEmptyArray
 nea = unsafePartial fromJust <<< NEA.fromArray
 

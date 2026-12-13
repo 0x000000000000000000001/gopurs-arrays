@@ -1,5 +1,6 @@
-package Data_Array_ST
+package st
 
+// Uses gopurs_runtime directly for the STArray mutable runtime ABI primitives.
 import "gopurs/output/gopurs_runtime"
 
 func NewImpl(_ gopurs_runtime.Value) gopurs_runtime.Value {

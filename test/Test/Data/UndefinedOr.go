@@ -1,4 +1,4 @@
-package Test_Data_UndefinedOr
+package undefinedor
 
 func Undefined() any {
 	return nil
